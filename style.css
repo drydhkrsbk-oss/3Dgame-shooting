@@ -24,6 +24,12 @@ html, body {
 
 #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 
+/* 被弾時の画面フラッシュ */
+#flash {
+  position: fixed; inset: 0; z-index: 5; pointer-events: none; opacity: 0;
+  background: radial-gradient(ellipse at center, transparent 50%, rgba(255, 70, 60, .7) 100%);
+}
+
 /* HUD */
 #hud {
   position: fixed; inset: 0 0 auto 0;
@@ -37,7 +43,7 @@ html, body {
 .hp i { background: var(--coral); }
 .xp i { background: var(--xp); transform: scaleX(0); }
 .stats {
-  display: flex; justify-content: space-between;
+  display: flex; justify-content: space-between; gap: 8px;
   max-width: 520px; margin: 8px auto 0;
   align-items: center;
   font-size: 18px; text-shadow: 0 1px 4px rgba(0,0,0,.6);

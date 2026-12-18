@@ -38,6 +38,87 @@ function choices() {
   return picks;
 }
 
+/* ========== サウンド(Web Audio API で生成。音声ファイルは不要) ========== */
+const SFX = (() => {
+  let ac = null, master = null, muted = false, bgmTimer = null, step = 0, noiseBuf = null;
+  try { muted = localStorage.getItem('nightswarm-mute') === '1'; } catch (e) {}
+  const last = {};
+  function init() {
+    if (!ac) {
+      const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
+      if (!AC) return;
+      ac = new AC();
+      master = ac.createGain();
+      master.gain.value = muted ? 0 : 1;
+      master.connect(ac.destination);
+    }
+    if (ac.state === 'suspended') ac.resume();
+  }
+  // 同じ音が一度に鳴りすぎないよう間隔を制限する
+  function ok(name, gap) {
+    if (!ac || muted) return false;
+    const n = ac.currentTime;
+    if (last[name] && n - last[name] < gap) return false;
+    last[name] = n;
+    return true;
+  }
+  function tone(f0, f1, dur, type, vol, when = 0) {
+    const t0 = ac.currentTime + when, o = ac.createOscillator(), g = ac.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(f0, t0);
+    o.frequency.exponentialRampToValueAtTime(Math.max(1, f1), t0 + dur);
+    g.gain.setValueAtTime(vol, t0);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(master);
+    o.start(t0); o.stop(t0 + dur + 0.02);
+  }
+  function noise(dur, vol, freq) {
+    if (!noiseBuf) {
+      noiseBuf = ac.createBuffer(1, Math.floor(ac.sampleRate * 0.5), ac.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    const t0 = ac.currentTime, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+    s.buffer = noiseBuf; f.type = 'lowpass'; f.frequency.value = freq;
+    g.gain.setValueAtTime(vol, t0);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + Math.min(dur, 0.45));
+    s.connect(f); f.connect(g); g.connect(master);
+    s.start(t0); s.stop(t0 + Math.min(dur, 0.45));
+  }
+  // BGM: 低音のループ(コード進行つき)
+  const roots = [55, 65.41, 49, 58.27], ratios = [1, 1, 1.5, 1, 1.2, 1, 1.5, 2];
+  function bgmStart() {
+    if (bgmTimer || !ac) return;
+    step = 0;
+    bgmTimer = setInterval(() => {
+      if (muted || !ac) return;
+      const f = roots[Math.floor(step / 8) % 4] * ratios[step % 8];
+      tone(f, f, 0.26, 'triangle', 0.09);
+      if (step % 2 === 1) tone(f * 4, f * 4, 0.1, 'sine', 0.025);
+      step++;
+    }, 240);
+  }
+  function bgmStop() { clearInterval(bgmTimer); bgmTimer = null; }
+  return {
+    init, bgmStart, bgmStop,
+    isMuted: () => muted,
+    setMuted(v) {
+      muted = v;
+      if (master) master.gain.value = v ? 0 : 1;
+      try { localStorage.setItem('nightswarm-mute', v ? '1' : '0'); } catch (e) {}
+    },
+    shoot()   { if (ok('shoot', 0.05)) tone(620, 300, 0.06, 'square', 0.02); },
+    kill()    { if (ok('kill', 0.03)) { noise(0.08, 0.06, 1800); tone(300, 120, 0.08, 'triangle', 0.05); } },
+    gem()     { if (ok('gem', 0.04)) tone(900 + Math.random() * 300, 1500, 0.07, 'sine', 0.045); },
+    hurt()    { if (ok('hurt', 0.1)) { tone(220, 60, 0.2, 'sawtooth', 0.12); noise(0.12, 0.1, 900); } },
+    blast()   { if (ok('blast', 0.2)) { noise(0.35, 0.14, 600); tone(140, 40, 0.35, 'sine', 0.2); } },
+    bolt()    { if (ok('bolt', 0.08)) { noise(0.18, 0.1, 4000); tone(1400, 180, 0.15, 'sawtooth', 0.05); } },
+    pick()    { if (ok('pick', 0.1)) tone(660, 990, 0.1, 'sine', 0.08); },
+    levelup() { if (ok('lv', 0.3)) [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.18, 'triangle', 0.08, i * 0.08)); },
+    over()    { if (ok('over', 0.5)) [392, 330, 262, 196].forEach((f, i) => tone(f, f * 0.95, 0.25, 'sawtooth', 0.07, i * 0.18)); },
+  };
+})();
+
 /* ========== Three.js 初期化 ========== */
 const $ = id => document.getElementById(id);
 const cv = $('game');
@@ -95,6 +176,38 @@ const typeColors = TYPES.map(t => new THREE.Color(t.col));
 const white = new THREE.Color(0xffffff);
 const dummy = new THREE.Object3D();
 
+// パーティクル(撃破・被弾・落雷の火花)
+const MAX_P = 400;
+const partMesh = makeInstanced(new THREE.BoxGeometry(0.16, 0.16, 0.16), new THREE.MeshBasicMaterial({ color: 0xffffff }), MAX_P);
+partMesh.setColorAt(0, white);
+const ppx = new Float32Array(MAX_P), ppy = new Float32Array(MAX_P), ppz = new Float32Array(MAX_P);
+const pvx = new Float32Array(MAX_P), pvy = new Float32Array(MAX_P), pvz = new Float32Array(MAX_P);
+const pl = new Float32Array(MAX_P), pcol = new Uint32Array(MAX_P);
+let np = 0;
+const tmpColor = new THREE.Color();
+function burst(x, z, color, n) {
+  for (let k = 0; k < n && np < MAX_P; k++) {
+    const a = Math.random() * Math.PI * 2, sp = 2 + Math.random() * 4, i = np++;
+    ppx[i] = x; ppy[i] = 0.5; ppz[i] = z;
+    pvx[i] = Math.cos(a) * sp; pvz[i] = Math.sin(a) * sp; pvy[i] = 3 + Math.random() * 3;
+    pl[i] = 0.35 + Math.random() * 0.3; pcol[i] = color;
+  }
+}
+function updateParticles(dt) {
+  for (let i = np - 1; i >= 0; i--) {
+    pl[i] -= dt;
+    if (pl[i] <= 0) {
+      const l = --np;
+      ppx[i] = ppx[l]; ppy[i] = ppy[l]; ppz[i] = ppz[l];
+      pvx[i] = pvx[l]; pvy[i] = pvy[l]; pvz[i] = pvz[l]; pl[i] = pl[l]; pcol[i] = pcol[l];
+      continue;
+    }
+    pvy[i] -= 14 * dt;
+    ppx[i] += pvx[i] * dt; ppz[i] += pvz[i] * dt;
+    ppy[i] = Math.max(0.05, ppy[i] + pvy[i] * dt);
+  }
+}
+
 /* ========== ゲーム状態 ========== */
 let state = 'title';
 let t = 0, kills = 0, level = 1, xp = 0, need = 5, pending = 0, clock = 0;
@@ -113,7 +226,7 @@ const gx = new Float32Array(MAX_G), gz = new Float32Array(MAX_G), gv = new Float
 let ng = 0, spawnAcc = 0;
 const ehit = new Float32Array(MAX_E);              // 回転刃の再ヒット待ち時間
 const W = { blade: 0, blast: 0, bolt: 0 };         // 武器レベル
-let ringT = 0, ringR = 0, bladeAng = 0;
+let ringT = 0, ringR = 0, bladeAng = 0, shake = 0, flashT = 0;
 
 // 空間ハッシュ
 const HS = 1024, head_ = new Int32Array(HS), nxt = new Int32Array(MAX_E);
@@ -140,6 +253,8 @@ function resetGame() {
   ring.visible = false; bolts.forEach(b => { b.visible = false; b.userData.life = 0; });
   snapCamera();
   ne = nb = ng = 0; spawnAcc = 0;
+  np = 0; shake = 0; flashT = 0;
+  $('flash').style.opacity = 0;
 }
 
 /* ========== 入力 ========== */
@@ -178,6 +293,8 @@ function spawnEnemy() {
 }
 
 function killEnemy(i) {
+  burst(ex[i], ez[i], TYPES[etype[i]].col, etype[i] === 2 ? 16 : 7);
+  SFX.kill();
   if (ng < MAX_G) { gx[ng] = ex[i]; gz[ng] = ez[i]; gv[ng] = TYPES[etype[i]].xp; ng++; }
   else xp += TYPES[etype[i]].xp;
   const l = --ne;
@@ -194,6 +311,7 @@ function fire() {
   if (best < 0) return false;
   const base = Math.atan2(ez[best] - P.z, ex[best] - P.x);
   P.face = base;
+  SFX.shoot();
   for (let s = 0; s < P.shots && nb < MAX_B; s++) {
     const a = base + (s - (P.shots - 1) / 2) * 0.16, i = nb++;
     bx[i] = P.x; bz[i] = P.z; bvx[i] = Math.cos(a) * 18; bvz[i] = Math.sin(a) * 18;
@@ -228,6 +346,7 @@ function updateWeapons(dt) {
     if (P.blastCd <= 0) {
       P.blastCd = 3.4 - W.blast * 0.35;
       ringR = 3.5 + W.blast * 0.6; ringT = 0.35;
+      shake = Math.max(shake, 0.25); SFX.blast();
       const dmg = (2 + W.blast * 0.6) * P.dmg;
       for (let i = 0; i < ne; i++) {
         const dx = ex[i] - P.x, dz = ez[i] - P.z, d = Math.hypot(dx, dz);
@@ -253,6 +372,7 @@ function updateWeapons(dt) {
         }
         if (tgt < 0) continue;
         const tx = ex[tgt], tz = ez[tgt];
+        burst(tx, tz, 0xfff7a0, 8); SFX.bolt();
         for (let i = 0; i < ne; i++) {
           const dx = ex[i] - tx, dz = ez[i] - tz;
           if (dx * dx + dz * dz < 2.6) hurt(i, dmg);
@@ -267,6 +387,8 @@ function updateWeapons(dt) {
 
 function update(dt) {
   t += dt;
+  shake = Math.max(0, shake - dt * 1.2); flashT = Math.max(0, flashT - dt);
+  updateParticles(dt);
 
   // 移動
   let ix = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
@@ -306,7 +428,8 @@ function update(dt) {
 
     // プレイヤーへの接触ダメージ
     const px = P.x - ex[i], pz = P.z - ez[i], rr = 0.5 + 0.45 * ty.sz;
-    if (P.inv <= 0 && px * px + pz * pz < rr * rr) { P.hp -= 8; P.inv = 0.7; }
+    if (P.inv <= 0 && px * px + pz * pz < rr * rr) { P.hp -= 8; P.inv = 0.7;
+      shake = 0.5; flashT = 0.3; SFX.hurt(); burst(P.x, P.z, 0xff5a4f, 10); }
   }
 
   // 自動攻撃
@@ -346,6 +469,7 @@ function update(dt) {
     if (d < P.magnet) { const s = 12 * dt / (d || 1); gx[i] += dx * s; gz[i] += dz * s; }
     if (d < 0.6) {
       xp += gv[i];
+      SFX.gem(); burst(gx[i], gz[i], 0x5ab8ff, 3);
       const l = --ng; gx[i] = gx[l]; gz[i] = gz[l]; gv[i] = gv[l];
     }
   }
@@ -366,6 +490,8 @@ function render(dt) {
   const k = camera.aspect < 1 ? 1.5 : 1;
   camTarget.set(P.x, 16 * k, P.z + 11 * k);
   camera.position.lerp(camTarget, 0.12);
+  const sx = (Math.random() - 0.5) * shake, sz = (Math.random() - 0.5) * shake;
+  camera.position.x += sx; camera.position.z += sz;
   camera.lookAt(P.x, 0, P.z);
 
   for (let i = 0; i < ne; i++) {
@@ -393,6 +519,17 @@ function render(dt) {
   }
   gemMesh.count = ng; gemMesh.instanceMatrix.needsUpdate = true;
 
+  // パーティクル
+  dummy.rotation.set(0, 0, 0);
+  for (let i = 0; i < np; i++) {
+    dummy.position.set(ppx[i], ppy[i], ppz[i]);
+    dummy.scale.setScalar(Math.min(1, pl[i] * 3));
+    dummy.updateMatrix(); partMesh.setMatrixAt(i, dummy.matrix);
+    tmpColor.setHex(pcol[i]); partMesh.setColorAt(i, tmpColor);
+  }
+  partMesh.count = np; partMesh.instanceMatrix.needsUpdate = true;
+  if (partMesh.instanceColor) partMesh.instanceColor.needsUpdate = true;
+
   // 回転刃
   const nBlade = W.blade ? W.blade + 1 : 0, br = 2.4 + W.blade * 0.12;
   dummy.scale.setScalar(1);
@@ -412,6 +549,7 @@ function render(dt) {
   }
 
   renderer.render(scene, camera);
+  camera.position.x -= sx; camera.position.z -= sz;
 }
 
 /* ========== UI ========== */
@@ -422,11 +560,13 @@ function updateHud() {
   $('timeTxt').textContent = fmt(t);
   $('lvTxt').textContent = level;
   $('killTxt').textContent = kills;
+  $('flash').style.opacity = flashT > 0 ? flashT / 0.3 : 0;
   $('weaponTxt').textContent = WEAPONS.filter(w => W[w.key]).map(w => `${w.n} Lv${W[w.key]}`).join(' / ');
 }
 
 function showLevelUp() {
   state = 'levelup';
+  SFX.levelup();
   pending--;
   const picks = choices();
   const box = $('cards');
@@ -436,6 +576,7 @@ function showLevelUp() {
     b.innerHTML = `<b>${u.n}</b><span>${u.d}</span>`;
     b.onclick = () => {
       u.f();
+      SFX.pick();
       P.inv = Math.max(P.inv, 0.8);
       $('levelup').hidden = true;
       if (pending > 0) showLevelUp(); else state = 'play';
@@ -448,6 +589,7 @@ function showLevelUp() {
 
 function gameOver() {
   state = 'over';
+  SFX.bgmStop(); SFX.over();
   let best = 0;
   try { best = Number(localStorage.getItem('nightswarm-best')) || 0; } catch (e) {}
   const isNew = t > best;
@@ -462,6 +604,7 @@ function gameOver() {
 
 function startGame() {
   resetGame();
+  SFX.init(); SFX.bgmStart();
   ['title', 'over', 'levelup', 'pause'].forEach(id => { $(id).hidden = true; });
   $('hud').hidden = false;
   state = 'play';
@@ -472,19 +615,25 @@ $('retryBtn').onclick = startGame;
 // 一時停止・タイトルへ戻る
 function openMenu() {
   if (state !== 'play') return;
-  state = 'pause'; joy = null; stick.hidden = true; clearKeys();
+  state = 'pause'; joy = null; stick.hidden = true; clearKeys(); SFX.bgmStop(); shake = 0;
   $('pause').hidden = false; $('resumeBtn').focus();
 }
 function resume() {
   if (state !== 'pause') return;
-  $('pause').hidden = true; state = 'play';
+  $('pause').hidden = true; state = 'play'; SFX.bgmStart();
   P.inv = Math.max(P.inv, 0.5);
 }
 function goHome() {
-  resetGame(); state = 'title'; joy = null; stick.hidden = true;
+  SFX.bgmStop(); resetGame(); state = 'title'; joy = null; stick.hidden = true;
   ['pause', 'over', 'levelup', 'hud'].forEach(id => { $(id).hidden = true; });
   $('title').hidden = false; $('startBtn').focus();
 }
+const syncMute = () => {
+  $('muteBtn').textContent = SFX.isMuted() ? '🔇' : '🔊';
+  $('muteBtn').setAttribute('aria-label', SFX.isMuted() ? '音をオンにする' : '音をオフにする');
+};
+$('muteBtn').onclick = () => { SFX.init(); SFX.setMuted(!SFX.isMuted()); syncMute(); };
+syncMute();
 $('menuBtn').onclick = openMenu;
 $('resumeBtn').onclick = resume;
 $('homeBtn').onclick = goHome;
@@ -513,6 +662,7 @@ function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   if (state === 'play') update(dt);
+  else if (state === 'over') updateParticles(dt);
   render(state === 'play' ? dt : 0);
   if (state === 'play') updateHud();
   requestAnimationFrame(loop);

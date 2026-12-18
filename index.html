@@ -7,10 +7,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Maru+Gothic:wght@500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <canvas id="game"></canvas>
+<div id="flash"></div>
 
 <div id="hud" hidden>
   <div class="bars">
@@ -21,6 +22,7 @@
     <span id="timeTxt">0:00</span>
     <span>Lv <b id="lvTxt">1</b></span>
     <span>撃破 <b id="killTxt">0</b></span>
+    <button id="muteBtn" class="icon-btn" aria-label="音をオフにする">🔊</button>
     <button id="menuBtn" class="icon-btn" aria-label="一時停止とメニュー">⏸</button>
   </div>
   <div id="weaponTxt" class="weapons"></div>
@@ -38,7 +40,7 @@
     <li><b>成長</b><span>青い結晶を集めてレベルアップ。強化や新武器を選ぶ</span></li>
     <li><b>停止</b><span>Esc / P キー、または右上の ⏸ ボタン</span></li>
   </ul>
-  <small>ver 3(バランス調整・操作改善)</small>
+  <small>ver 4(効果音・演出追加)</small>
 </section>
 
 <section id="pause" class="overlay" hidden>
@@ -76,6 +78,6 @@
 </section>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="script.js?v=3"></script>
+<script src="script.js?v=4"></script>
 </body>
 </html>
