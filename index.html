@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ナイトスウォーム | 3Dサバイバー</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Maru+Gothic:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=2">
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud" hidden>
+  <div class="bars">
+    <div class="bar hp"><i id="hpFill"></i></div>
+    <div class="bar xp"><i id="xpFill"></i></div>
+  </div>
+  <div class="stats">
+    <span id="timeTxt">0:00</span>
+    <span>Lv <b id="lvTxt">1</b></span>
+    <span>撃破 <b id="killTxt">0</b></span>
+    <button id="menuBtn" class="icon-btn" aria-label="一時停止とメニュー">⏸</button>
+  </div>
+  <div id="weaponTxt" class="weapons"></div>
+</div>
+
+<div id="stick" hidden><div id="knob"></div></div>
+
+<section id="title" class="overlay">
+  <h1>ナイトスウォーム</h1>
+  <p>夜の闇から湧き出る群れを撃ち抜き、できるだけ長く生き延びよう。弾は自動で近くの敵を狙う。レベルアップで強化や新しい武器を選んで、生き残る。</p>
+  <button id="startBtn">ゲームスタート</button>
+  <ul class="keys">
+    <li><b>移動</b><span>WASD / 矢印キー(スマホは画面をドラッグ)</span></li>
+    <li><b>攻撃</b><span>自動で近くの敵を狙う</span></li>
+    <li><b>成長</b><span>青い結晶を集めてレベルアップ。強化や新武器を選ぶ</span></li>
+    <li><b>停止</b><span>Esc / P キー、または右上の ⏸ ボタン</span></li>
+  </ul>
+  <small>ver 2(武器追加・一時停止対応)</small>
+</section>
+
+<section id="pause" class="overlay" hidden>
+  <h2>一時停止</h2>
+  <ul class="keys">
+    <li><b>移動</b><span>WASD / 矢印キー(スマホは画面をドラッグ)</span></li>
+    <li><b>攻撃</b><span>自動で近くの敵を狙う</span></li>
+    <li><b>成長</b><span>青い結晶を集めてレベルアップ。強化や新武器を選ぶ</span></li>
+    <li><b>停止</b><span>Esc / P キー、または右上の ⏸ ボタン</span></li>
+  </ul>
+  <div class="row">
+    <button id="resumeBtn">再開</button>
+    <button id="homeBtn" class="ghost">タイトルへ戻る</button>
+  </div>
+</section>
+
+<section id="levelup" class="overlay" hidden>
+  <h2>レベルアップ</h2>
+  <p>強化を1つ選ぶ</p>
+  <div id="cards"></div>
+</section>
+
+<section id="over" class="overlay" hidden>
+  <h2>力尽きた</h2>
+  <dl>
+    <div><dt>生存時間</dt><dd id="rTime"></dd></div>
+    <div><dt>撃破数</dt><dd id="rKills"></dd></div>
+    <div><dt>到達レベル</dt><dd id="rLv"></dd></div>
+    <div><dt>ベスト記録</dt><dd id="rBest"></dd></div>
+  </dl>
+  <div class="row">
+    <button id="retryBtn">もう一度挑戦</button>
+    <button id="homeBtn2" class="ghost">タイトルへ戻る</button>
+  </div>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="script.js?v=2"></script>
+</body>
+</html>

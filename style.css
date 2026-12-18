@@ -1,0 +1,112 @@
+:root {
+  --ground: #123230;
+  --panel: #1d4a45;
+  --ink: #f3f0ff;
+  --gold: #ffc857;
+  --coral: #ff6b5e;
+  --xp: #5ab8ff;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; margin: 0; }
+
+html, body {
+  height: 100%;
+  overflow: hidden;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: "Zen Maru Gothic", "Hiragino Maru Gothic ProN", "Yu Gothic", sans-serif;
+  font-weight: 500;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+#game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+/* HUD */
+#hud {
+  position: fixed; inset: 0 0 auto 0;
+  padding: calc(env(safe-area-inset-top, 0px) + 12px) 14px 0;
+  pointer-events: none;
+}
+.bars { display: grid; gap: 6px; max-width: 520px; margin: 0 auto; }
+.bar { height: 12px; border-radius: 6px; background: rgba(0,0,0,.4); overflow: hidden; }
+.bar.xp { height: 8px; }
+.bar i { display: block; height: 100%; width: 100%; transform-origin: left; transition: transform .12s linear; }
+.hp i { background: var(--coral); }
+.xp i { background: var(--xp); transform: scaleX(0); }
+.stats {
+  display: flex; justify-content: space-between;
+  max-width: 520px; margin: 8px auto 0;
+  align-items: center;
+  font-size: 18px; text-shadow: 0 1px 4px rgba(0,0,0,.6);
+}
+.stats b { color: var(--gold); }
+#timeTxt { font-family: "Dela Gothic One", sans-serif; font-size: 24px; }
+
+/* Virtual stick */
+#stick {
+  position: fixed; width: 110px; height: 110px; margin: -55px 0 0 -55px;
+  border: 2px solid rgba(243,240,255,.45); border-radius: 50%;
+  pointer-events: none;
+}
+#knob {
+  position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px;
+  border-radius: 50%; background: rgba(243,240,255,.55);
+}
+
+/* Overlays */
+.overlay {
+  position: fixed; inset: 0; z-index: 10;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 18px; padding: 24px; text-align: center;
+  background: rgba(8, 30, 28, .88);
+}
+.overlay[hidden], #hud[hidden], #stick[hidden] { display: none; }
+.overlay p { max-width: 30em; line-height: 1.8; }
+.overlay small { opacity: .7; }
+
+h1, h2 { font-family: "Dela Gothic One", sans-serif; font-weight: 400; letter-spacing: .02em; }
+h1 { font-size: clamp(36px, 9vw, 68px); color: var(--gold); }
+h2 { font-size: clamp(28px, 6vw, 44px); }
+
+button {
+  font: inherit; font-weight: 700; font-size: 20px;
+  padding: 14px 36px; border: 0; border-radius: 12px;
+  background: var(--gold); color: #2a2140; cursor: pointer;
+}
+button:hover { background: #ffd679; }
+button:active { transform: translateY(1px); }
+button:focus-visible { outline: 3px solid var(--xp); outline-offset: 3px; }
+
+#cards { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; }
+#cards button {
+  width: 200px; padding: 18px 14px; background: var(--panel); color: var(--ink);
+  border: 2px solid var(--xp); display: grid; gap: 8px;
+}
+#cards button:hover { background: #2a615a; }
+#cards b { font-size: 20px; color: var(--gold); }
+#cards span { font-size: 15px; font-weight: 500; }
+
+dl { display: grid; gap: 10px; min-width: 260px; }
+dl div { display: flex; justify-content: space-between; gap: 32px; padding-bottom: 8px; border-bottom: 1px solid rgba(243,240,255,.2); }
+dd { color: var(--gold); font-weight: 700; }
+
+@media (max-width: 600px) {
+  #cards button { width: 100%; max-width: 320px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bar i { transition: none; }
+}
+
+/* 操作方法・メニュー */
+.keys { list-style: none; padding: 0; display: grid; gap: 10px; text-align: left; max-width: 32em; }
+.keys li { display: grid; grid-template-columns: 3.5em 1fr; gap: 12px; line-height: 1.6; }
+.keys b { color: var(--gold); }
+.row { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+button.ghost { background: transparent; color: var(--ink); border: 2px solid rgba(243,240,255,.5); }
+button.ghost:hover { background: rgba(243,240,255,.12); }
+.icon-btn { pointer-events: auto; padding: 6px 12px; font-size: 18px; border-radius: 10px; background: rgba(0,0,0,.35); color: var(--ink); }
+.icon-btn:hover { background: rgba(0,0,0,.55); }
+.weapons { max-width: 520px; margin: 6px auto 0; font-size: 14px; text-shadow: 0 1px 4px rgba(0,0,0,.6); }
