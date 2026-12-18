@@ -107,6 +107,6 @@ dd { color: var(--gold); font-weight: 700; }
 .row { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
 button.ghost { background: transparent; color: var(--ink); border: 2px solid rgba(243,240,255,.5); }
 button.ghost:hover { background: rgba(243,240,255,.12); }
-.icon-btn { pointer-events: auto; padding: 6px 12px; font-size: 18px; border-radius: 10px; background: rgba(0,0,0,.35); color: var(--ink); }
+.icon-btn { pointer-events: auto; min-width: 44px; min-height: 40px; padding: 6px 12px; font-size: 18px; border-radius: 10px; background: rgba(0,0,0,.35); color: var(--ink); }
 .icon-btn:hover { background: rgba(0,0,0,.55); }
 .weapons { max-width: 520px; margin: 6px auto 0; font-size: 14px; text-shadow: 0 1px 4px rgba(0,0,0,.6); }

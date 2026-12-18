@@ -126,11 +126,19 @@ function buildHash() {
   }
 }
 
+function snapCamera() {
+  const k = camera.aspect < 1 ? 1.5 : 1;
+  camera.position.set(P.x, 16 * k, P.z + 11 * k);
+  camera.lookAt(P.x, 0, P.z);
+}
+const camTarget = new THREE.Vector3();
+
 function resetGame() {
-  Object.assign(P, { x: 0, z: 0, hp: 100, max: 100, speed: 5, inv: 0, cd: 0.3, interval: 0.6, dmg: 1, shots: 1, pierce: 1, magnet: 3, face: 0, blastCd: 2, boltCd: 1 });
-  t = 0; kills = 0; level = 1; xp = 0; need = 5; pending = 0;
+  Object.assign(P, { x: 0, z: 0, hp: 100, max: 100, speed: 5, inv: 0, cd: 0.3, interval: 0.45, dmg: 1.5, shots: 1, pierce: 1, magnet: 3, face: 0, blastCd: 2, boltCd: 1 });
+  t = 0; kills = 0; level = 1; xp = 0; need = 4; pending = 0;
   W.blade = W.blast = W.bolt = 0; ringT = 0; bladeAng = 0;
   ring.visible = false; bolts.forEach(b => { b.visible = false; b.userData.life = 0; });
+  snapCamera();
   ne = nb = ng = 0; spawnAcc = 0;
 }
 
@@ -138,6 +146,8 @@ function resetGame() {
 const keys = {};
 addEventListener('keydown', e => { keys[e.code] = true; });
 addEventListener('keyup', e => { keys[e.code] = false; });
+const clearKeys = () => { for (const k in keys) keys[k] = false; };
+addEventListener('blur', clearKeys);
 let joy = null;
 const stick = $('stick'), knob = $('knob');
 cv.addEventListener('pointerdown', e => {
@@ -164,11 +174,12 @@ function spawnEnemy() {
   const rnd = Math.random();
   const ty = (t > 60 && rnd < 0.12) ? 2 : (t > 20 && rnd < 0.4) ? 1 : 0;
   ex[i] = P.x + Math.cos(a) * r; ez[i] = P.z + Math.sin(a) * r;
-  ehp[i] = TYPES[ty].hp * (1 + t / 90); ef[i] = 0; ehit[i] = 0; etype[i] = ty; eid[i] = idCounter++;
+  ehp[i] = TYPES[ty].hp * (1 + t / 120); ef[i] = 0; ehit[i] = 0; etype[i] = ty; eid[i] = idCounter++;
 }
 
 function killEnemy(i) {
   if (ng < MAX_G) { gx[ng] = ex[i]; gz[ng] = ez[i]; gv[ng] = TYPES[etype[i]].xp; ng++; }
+  else xp += TYPES[etype[i]].xp;
   const l = --ne;
   ex[i] = ex[l]; ez[i] = ez[l]; ehp[i] = ehp[l]; ef[i] = ef[l]; etype[i] = etype[l]; eid[i] = eid[l]; ehit[i] = ehit[l];
   kills++;
@@ -267,16 +278,17 @@ function update(dt) {
   P.inv = Math.max(0, P.inv - dt);
 
   // 敵の出現
-  spawnAcc += dt * (1.5 + t * 0.07);
+  spawnAcc += dt * (1.0 + t * 0.05);
   while (spawnAcc >= 1) { spawnAcc--; spawnEnemy(); }
 
   // 敵の移動(追跡 + 分離)
   buildHash();
+  const spMul = 1 + Math.min(0.5, t / 600);   // 時間とともに敵が速くなる(最大1.5倍)
   for (let i = 0; i < ne; i++) {
     const ty = TYPES[etype[i]];
     let dx = P.x - ex[i], dz = P.z - ez[i];
     const d = Math.hypot(dx, dz) || 1;
-    let vx = dx / d * ty.sp, vz = dz / d * ty.sp;
+    let vx = dx / d * ty.sp * spMul, vz = dz / d * ty.sp * spMul;
     const cx = Math.floor(ex[i] / CS), cz = Math.floor(ez[i] / CS), minD = 0.8 * ty.sz;
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
       for (let j = head_[hk(cx + a, cz + b)]; j !== -1; j = nxt[j]) {
@@ -294,7 +306,7 @@ function update(dt) {
 
     // プレイヤーへの接触ダメージ
     const px = P.x - ex[i], pz = P.z - ez[i], rr = 0.5 + 0.45 * ty.sz;
-    if (P.inv <= 0 && px * px + pz * pz < rr * rr) { P.hp -= 10; P.inv = 0.6; }
+    if (P.inv <= 0 && px * px + pz * pz < rr * rr) { P.hp -= 8; P.inv = 0.7; }
   }
 
   // 自動攻撃
@@ -337,7 +349,7 @@ function update(dt) {
       const l = --ng; gx[i] = gx[l]; gz[i] = gz[l]; gv[i] = gv[l];
     }
   }
-  while (xp >= need) { xp -= need; level++; need = Math.round(need * 1.3 + 2); pending++; }
+  while (xp >= need) { xp -= need; level++; need = Math.round(need * 1.18 + 1); pending++; }
 
   if (P.hp <= 0) return gameOver();
   if (pending > 0) showLevelUp();
@@ -352,7 +364,8 @@ function render(dt) {
 
   grid.position.set(Math.round(P.x / 2) * 2, 0, Math.round(P.z / 2) * 2);
   const k = camera.aspect < 1 ? 1.5 : 1;
-  camera.position.lerp(new THREE.Vector3(P.x, 16 * k, P.z + 11 * k), 0.12);
+  camTarget.set(P.x, 16 * k, P.z + 11 * k);
+  camera.position.lerp(camTarget, 0.12);
   camera.lookAt(P.x, 0, P.z);
 
   for (let i = 0; i < ne; i++) {
@@ -423,6 +436,7 @@ function showLevelUp() {
     b.innerHTML = `<b>${u.n}</b><span>${u.d}</span>`;
     b.onclick = () => {
       u.f();
+      P.inv = Math.max(P.inv, 0.8);
       $('levelup').hidden = true;
       if (pending > 0) showLevelUp(); else state = 'play';
     };
@@ -458,12 +472,13 @@ $('retryBtn').onclick = startGame;
 // 一時停止・タイトルへ戻る
 function openMenu() {
   if (state !== 'play') return;
-  state = 'pause'; joy = null; stick.hidden = true;
+  state = 'pause'; joy = null; stick.hidden = true; clearKeys();
   $('pause').hidden = false; $('resumeBtn').focus();
 }
 function resume() {
   if (state !== 'pause') return;
   $('pause').hidden = true; state = 'play';
+  P.inv = Math.max(P.inv, 0.5);
 }
 function goHome() {
   resetGame(); state = 'title'; joy = null; stick.hidden = true;
@@ -476,6 +491,10 @@ $('homeBtn').onclick = goHome;
 $('homeBtn2').onclick = goHome;
 addEventListener('keydown', e => {
   if (e.code === 'Escape' || e.code === 'KeyP') { if (state === 'play') openMenu(); else resume(); }
+  if (state === 'levelup') {
+    const b = $('cards').children[['Digit1', 'Digit2', 'Digit3'].indexOf(e.code)];
+    if (b) b.click();
+  }
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden) openMenu(); });
 
